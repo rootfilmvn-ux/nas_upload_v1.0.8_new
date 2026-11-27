@@ -17,10 +17,12 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Chromium
         run: |
           python3 -m pip install --upgrade pip
           pip install flask pywebview playwright pillow pyinstaller pyobjc
+          mkdir -p pw_browsers
+          PLAYWRIGHT_BROWSERS_PATH="$PWD/pw_browsers" playwright install chromium
 
       - name: Create macOS App Icon (.icns)
         run: |
@@ -47,7 +49,7 @@ jobs:
           subprocess.run(["iconutil", "-c", "icns", "AppIcon.iconset", "-o", "app_icon.icns"], check=True)
           EOF
 
-      - name: Build macOS .app & Package .dmg
+      - name: Build macOS .app, Embed Chromium & Package .dmg
         run: |
           pyinstaller --noconfirm --windowed --onedir \
             --name "ROOT FILM NAS Uploader" \
@@ -58,8 +60,13 @@ jobs:
             --collect-all webview \
             app.py
 
+          APP_BUNDLE="dist/ROOT FILM NAS Uploader.app"
+          mkdir -p "$APP_BUNDLE/Contents/Resources/pw_browsers"
+          cp -R pw_browsers/* "$APP_BUNDLE/Contents/Resources/pw_browsers/"
+          codesign --force --deep --sign - "$APP_BUNDLE" || true
+
           mkdir -p dmg_stage
-          cp -R "dist/ROOT FILM NAS Uploader.app" dmg_stage/
+          cp -R "$APP_BUNDLE" dmg_stage/
           ln -s /Applications dmg_stage/Applications
           hdiutil create -volname "ROOT FILM NAS Uploader V1.0.8" \
             -srcfolder dmg_stage \
