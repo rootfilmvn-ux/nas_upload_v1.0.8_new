@@ -1,0 +1,79 @@
+name: Build ROOT FILM NAS Fast Uploader macOS
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies & Chromium
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install flask pywebview playwright pillow pyinstaller pyobjc-framework-Cocoa pyobjc-framework-WebKit
+          mkdir -p pw_browsers
+          PLAYWRIGHT_BROWSERS_PATH=$PWD/pw_browsers playwright install chromium
+
+      - name: Create macOS App Icon (.icns)
+        run: |
+          python3 - << 'EOF'
+          import os, subprocess
+          from PIL import Image, ImageDraw, ImageFont
+
+          os.makedirs("AppIcon.iconset", exist_ok=True)
+          size = 1024
+          img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+          draw = ImageDraw.Draw(img)
+          draw.rounded_rectangle([40, 40, 984, 984], radius=216, fill=(17, 24, 39, 255), outline=(56, 189, 248, 255), width=32)
+          draw.ellipse([136, 136, 888, 888], outline=(30, 58, 138, 255), width=16)
+          draw.polygon([(512, 192), (736, 456), (592, 456), (592, 688), (432, 688), (432, 456), (288, 456)], fill=(56, 189, 248, 255))
+          draw.rounded_rectangle([224, 728, 800, 888], radius=40, fill=(245, 158, 11, 255))
+          try:
+              font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 110)
+          except Exception:
+              font = ImageFont.load_default()
+          bbox = draw.textbbox((0, 0), "NAS UP", font=font)
+          tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+          draw.text(((size - tw) / 2, 728 + (160 - th) / 2 - 10), "NAS UP", fill=(15, 18, 24, 255), font=font)
+
+          for s in [16, 32, 64, 128, 256, 512]:
+              img.resize((s, s), Image.Resampling.LANCZOS).save(f"AppIcon.iconset/icon_{s}x{s}.png")
+              img.resize((s*2, s*2), Image.Resampling.LANCZOS).save(f"AppIcon.iconset/icon_{s}x{s}@2x.png")
+          subprocess.run(["iconutil", "-c", "icns", "AppIcon.iconset", "-o", "app_icon.icns"], check=True)
+          EOF
+
+      - name: Build macOS .app & Package .dmg
+        run: |
+          pyinstaller --noconfirm --windowed --onedir \
+            --name "ROOT FILM NAS Uploader" \
+            --icon "app_icon.icns" \
+            --osx-bundle-identifier "com.rootfilm.nasuploader" \
+            --add-data "templates:templates" \
+            --add-data "pw_browsers:pw_browsers" \
+            --collect-all playwright \
+            --collect-all webview \
+            app.py
+
+          mkdir -p dmg_stage
+          cp -R "dist/ROOT FILM NAS Uploader.app" dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create -volname "ROOT FILM NAS Uploader V1.0.8" \
+            -srcfolder dmg_stage \
+            -ov -format UDZO \
+            "ROOT_FILM_NAS_Uploader_V1.0.8_macOS.dmg"
+
+      - name: Upload macOS DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ROOT_FILM_NAS_Uploader_V1.0.8_macOS
+          path: ROOT_FILM_NAS_Uploader_V1.0.8_macOS.dmg
