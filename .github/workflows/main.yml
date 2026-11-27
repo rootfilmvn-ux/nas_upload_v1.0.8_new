@@ -17,12 +17,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Dependencies & Chromium
+      - name: Install Dependencies
         run: |
           python3 -m pip install --upgrade pip
-          pip install flask pywebview playwright pillow pyinstaller pyobjc-framework-Cocoa pyobjc-framework-WebKit
-          mkdir -p pw_browsers
-          PLAYWRIGHT_BROWSERS_PATH=$PWD/pw_browsers playwright install chromium
+          pip install flask pywebview playwright pillow pyinstaller pyobjc
 
       - name: Create macOS App Icon (.icns)
         run: |
@@ -38,10 +36,7 @@ jobs:
           draw.ellipse([136, 136, 888, 888], outline=(30, 58, 138, 255), width=16)
           draw.polygon([(512, 192), (736, 456), (592, 456), (592, 688), (432, 688), (432, 456), (288, 456)], fill=(56, 189, 248, 255))
           draw.rounded_rectangle([224, 728, 800, 888], radius=40, fill=(245, 158, 11, 255))
-          try:
-              font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 110)
-          except Exception:
-              font = ImageFont.load_default()
+          font = ImageFont.load_default(size=110) if hasattr(ImageFont.load_default(), "getbbox") else ImageFont.load_default()
           bbox = draw.textbbox((0, 0), "NAS UP", font=font)
           tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
           draw.text(((size - tw) / 2, 728 + (160 - th) / 2 - 10), "NAS UP", fill=(15, 18, 24, 255), font=font)
@@ -59,7 +54,6 @@ jobs:
             --icon "app_icon.icns" \
             --osx-bundle-identifier "com.rootfilm.nasuploader" \
             --add-data "templates:templates" \
-            --add-data "pw_browsers:pw_browsers" \
             --collect-all playwright \
             --collect-all webview \
             app.py
